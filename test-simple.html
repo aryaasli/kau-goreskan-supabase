@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Test Kamera Super Simple</title>
+  <style>
+    body {
+      margin: 20px;
+      font-family: Arial, sans-serif;
+      background: #000;
+      color: #0f0;
+    }
+    video {
+      width: 640px;
+      height: 480px;
+      background: #333;
+      border: 3px solid #0f0;
+    }
+    button {
+      padding: 15px 30px;
+      font-size: 18px;
+      margin: 10px;
+      cursor: pointer;
+    }
+    #log {
+      background: #111;
+      color: #0f0;
+      padding: 15px;
+      margin-top: 20px;
+      font-family: monospace;
+      white-space: pre-wrap;
+      border: 1px solid #0f0;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎥 TEST KAMERA - SUPER SIMPLE</h1>
+  
+  <video id="video" autoplay playsinline muted></video>
+  <br>
+  <button onclick="startCamera()">START KAMERA</button>
+  
+  <div id="log"></div>
+
+  <script>
+    const video = document.getElementById('video');
+    const log = document.getElementById('log');
+    
+    function addLog(msg) {
+      const time = new Date().toLocaleTimeString();
+      log.textContent += `[${time}] ${msg}\n`;
+      log.scrollTop = log.scrollHeight;
+      console.log(msg);
+    }
+    
+    addLog('=== PAGE LOADED ===');
+    addLog('URL: ' + window.location.href);
+    addLog('Protocol: ' + window.location.protocol);
+    addLog('Is Secure Context: ' + window.isSecureContext);
+    addLog('navigator.mediaDevices exists: ' + !!navigator.mediaDevices);
+    
+    if (navigator.mediaDevices) {
+      addLog('getUserMedia exists: ' + !!navigator.mediaDevices.getUserMedia);
+    } else {
+      addLog('❌ FATAL: navigator.mediaDevices TIDAK ADA!');
+      addLog('❌ Harus buka via http://localhost BUKAN file:// atau IP');
+    }
+    
+    async function startCamera() {
+      addLog('\n=== STARTING CAMERA ===');
+      
+      try {
+        // Check support
+        if (!navigator.mediaDevices) {
+          throw new Error('navigator.mediaDevices tidak ada - harus HTTPS atau localhost!');
+        }
+        
+        if (!navigator.mediaDevices.getUserMedia) {
+          throw new Error('getUserMedia tidak support di browser ini');
+        }
+        
+        addLog('✓ Browser support OK');
+        addLog('Requesting camera access...');
+        
+        // Request camera dengan constraint paling simple
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false
+        });
+        
+        addLog('✓ Camera stream obtained!');
+        addLog('Stream ID: ' + stream.id);
+        addLog('Tracks count: ' + stream.getTracks().length);
+        
+        // Log track info
+        stream.getTracks().forEach((track, index) => {
+          addLog(`Track ${index}: ${track.kind} - ${track.label}`);
+          addLog(`  State: ${track.readyState}`);
+          addLog(`  Enabled: ${track.enabled}`);
+        });
+        
+        // Set to video element
+        addLog('Setting video.srcObject...');
+        video.srcObject = stream;
+        
+        // Wait for metadata
+        video.onloadedmetadata = function() {
+          addLog('✓ Video metadata loaded!');
+          addLog(`  Video size: ${video.videoWidth} x ${video.videoHeight}`);
+          addLog(`  Ready state: ${video.readyState}`);
+        };
+        
+        // Play video
+        addLog('Calling video.play()...');
+        await video.play();
+        
+        addLog('✅ ✅ ✅ SUCCESS! VIDEO SHOULD BE PLAYING NOW! ✅ ✅ ✅');
+        
+      } catch (error) {
+        addLog('\n❌ ❌ ❌ ERROR OCCURRED ❌ ❌ ❌');
+        addLog('Error name: ' + error.name);
+        addLog('Error message: ' + error.message);
+        addLog('Full error: ' + error.toString());
+        
+        // Specific error help
+        if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
+          addLog('\n💡 SOLUSI: Anda menolak izin kamera!');
+          addLog('   Klik ikon kamera/gembok di address bar');
+          addLog('   Pilih "Always allow" untuk site ini');
+          addLog('   Refresh halaman dan coba lagi');
+        } else if (error.name === 'NotFoundError') {
+          addLog('\n💡 SOLUSI: Kamera tidak ditemukan!');
+          addLog('   - Pastikan perangkat punya webcam');
+          addLog('   - Cek Device Manager (Windows)');
+          addLog('   - Coba restart komputer');
+        } else if (error.name === 'NotReadableError') {
+          addLog('\n💡 SOLUSI: Kamera sedang dipakai aplikasi lain!');
+          addLog('   - Tutup Zoom, Teams, Skype, dll');
+          addLog('   - Tutup tab browser lain yang pakai kamera');
+          addLog('   - Restart browser');
+        } else if (error.message.includes('mediaDevices')) {
+          addLog('\n💡 SOLUSI: Harus buka via LOCALHOST!');
+          addLog('   - JANGAN buka file:// langsung');
+          addLog('   - JANGAN buka via IP (192.168.x.x)');
+          addLog('   - HARUS: http://localhost:3000');
+          addLog('   - Atau: http://127.0.0.1:3000');
+        }
+      }
+    }
+    
+    // Check for errors on page
+    window.addEventListener('error', function(e) {
+      addLog('\n⚠️ WINDOW ERROR: ' + e.message);
+    });
+    
+    addLog('\n📌 Ready! Klik tombol START KAMERA');
+    addLog('📌 Pastikan Anda buka via http://localhost BUKAN file://');
+  </script>
+</body>
+</html>
