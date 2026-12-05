@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Test Kamera</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #111;
+      color: #fff;
+      font-family: sans-serif;
+    }
+    video {
+      width: 100%;
+      max-width: 640px;
+      background: #000;
+      display: block;
+      margin: 20px auto;
+      border: 2px solid #d6ff65;
+    }
+    .controls {
+      text-align: center;
+      margin: 20px;
+    }
+    button {
+      padding: 12px 24px;
+      margin: 5px;
+      font-size: 14px;
+      cursor: pointer;
+      background: #d6ff65;
+      border: none;
+      border-radius: 5px;
+      color: #111;
+      font-weight: bold;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+    #message {
+      text-align: center;
+      padding: 10px;
+      margin: 10px;
+      border-radius: 5px;
+    }
+    .error {
+      background: #ff4444;
+      color: white;
+    }
+    .success {
+      background: #44ff44;
+      color: black;
+    }
+    .info {
+      background: #d6ff65;
+      color: black;
+    }
+  </style>
+</head>
+<body>
+  <h1>🎥 Test Akses Kamera</h1>
+  <div id="message" class="info">Klik tombol untuk mengakses kamera</div>
+  
+  <video id="video" autoplay playsinline muted></video>
+  
+  <div class="controls">
+    <button id="startBtn">Start Kamera</button>
+    <button id="stopBtn" disabled>Stop Kamera</button>
+  </div>
+  
+  <div id="debug" style="background: #222; padding: 15px; margin: 20px; border-radius: 5px; font-family: monospace; font-size: 12px;"></div>
+
+  <script>
+    const video = document.getElementById('video');
+    const startBtn = document.getElementById('startBtn');
+    const stopBtn = document.getElementById('stopBtn');
+    const message = document.getElementById('message');
+    const debug = document.getElementById('debug');
+    
+    let stream = null;
+    
+    function log(msg, isError = false) {
+      console.log(msg);
+      const time = new Date().toLocaleTimeString();
+      debug.innerHTML += `<div style="color: ${isError ? '#ff8888' : '#d6ff65'}">[${time}] ${msg}</div>`;
+      debug.scrollTop = debug.scrollHeight;
+    }
+    
+    function showMessage(msg, type = 'info') {
+      message.textContent = msg;
+      message.className = type;
+    }
+    
+    // Check browser support
+    log('🌐 Browser: ' + navigator.userAgent);
+    log('📍 Protocol: ' + window.location.protocol);
+    log('🔒 Secure Context: ' + window.isSecureContext);
+    log('📹 MediaDevices: ' + (!!navigator.mediaDevices ? 'Available' : 'NOT Available'));
+    
+    if (navigator.mediaDevices) {
+      log('✅ getUserMedia: ' + (!!navigator.mediaDevices.getUserMedia ? 'Supported' : 'NOT Supported'));
+    }
+    
+    startBtn.addEventListener('click', async () => {
+      try {
+        log('🎬 Meminta akses kamera...');
+        showMessage('Meminta akses kamera...', 'info');
+        
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          throw new Error('Browser tidak mendukung MediaDevices API');
+        }
+        
+        const constraints = {
+          audio: false,
+          video: {
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        };
+        
+        log('📋 Constraints: ' + JSON.stringify(constraints));
+        
+        stream = await navigator.mediaDevices.getUserMedia(constraints);
+        
+        log('✅ Stream didapat: ' + stream.id);
+        log('📹 Tracks: ' + stream.getTracks().length);
+        
+        stream.getTracks().forEach(track => {
+          log(`  - ${track.kind}: ${track.label} [${track.readyState}]`);
+          log(`    Settings: ${JSON.stringify(track.getSettings())}`);
+        });
+        
+        video.srcObject = stream;
+        
+        video.onloadedmetadata = () => {
+          log('📺 Video metadata loaded');
+          log(`  - Dimensi: ${video.videoWidth}x${video.videoHeight}`);
+          log(`  - Ready State: ${video.readyState}`);
+        };
+        
+        await video.play();
+        log('▶️ Video playing');
+        
+        showMessage('✅ Kamera berhasil diakses!', 'success');
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+        
+      } catch (error) {
+        log('❌ ERROR: ' + error.name + ' - ' + error.message, true);
+        
+        let userMsg = 'Gagal mengakses kamera: ' + error.message;
+        
+        if (error.name === 'NotAllowedError') {
+          userMsg = '🚫 Izin kamera ditolak! Klik ikon kamera di address bar untuk mengizinkan.';
+        } else if (error.name === 'NotFoundError') {
+          userMsg = '📷 Kamera tidak ditemukan pada perangkat ini.';
+        } else if (error.name === 'NotReadableError') {
+          userMsg = '⚠️ Kamera sedang digunakan aplikasi lain.';
+        } else if (error.name === 'OverconstrainedError') {
+          userMsg = '⚙️ Setting kamera tidak didukung. Mencoba setting dasar...';
+          // Retry dengan basic constraints
+          setTimeout(() => retryBasic(), 1000);
+        }
+        
+        showMessage(userMsg, 'error');
+      }
+    });
+    
+    async function retryBasic() {
+      try {
+        log('🔄 Retry dengan basic constraints...');
+        stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        video.srcObject = stream;
+        await video.play();
+        log('✅ Berhasil dengan basic constraints');
+        showMessage('✅ Kamera aktif (basic mode)', 'success');
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+      } catch (err) {
+        log('❌ Retry failed: ' + err.message, true);
+      }
+    }
+    
+    stopBtn.addEventListener('click', () => {
+      if (stream) {
+        stream.getTracks().forEach(track => {
+          track.stop();
+          log('⏹️ Stopped track: ' + track.label);
+        });
+        video.srcObject = null;
+        stream = null;
+        showMessage('Kamera dihentikan', 'info');
+        startBtn.disabled = false;
+        stopBtn.disabled = true;
+      }
+    });
+    
+    // Cleanup on page unload
+    window.addEventListener('beforeunload', () => {
+      if (stream) {
+        stream.getTracks().forEach(track => track.stop());
+      }
+    });
+  </script>
+</body>
+</html>

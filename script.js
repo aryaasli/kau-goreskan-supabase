@@ -35,20 +35,91 @@ function setMessage(text, isError = false) {
 
 async function startCamera() {
   try {
+    console.log("Mencoba mengakses kamera...");
+    
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("Browser tidak mendukung kamera. Gunakan localhost atau HTTPS.");
     }
+    
+    // Stop stream yang sedang berjalan
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+    }
+    
+    // Request camera access dengan constraints yang lebih fleksibel
+    const constraints = {
+      audio: false,
+      video: {
+        facingMode: facingMode,
+        width: { ideal: 1920, max: 1920 },
+        height: { ideal: 1080, max: 1080 }
+      }
+    };
+    
+    console.log("Requesting camera dengan constraints:", constraints);
+    stream = await navigator.mediaDevices.getUserMedia(constraints);
+    
+    // Set video source
+    video.srcObject = stream;
+    
+    // Tunggu video ready dan play
+    video.onloadedmetadata = () => {
+      console.log("Video metadata loaded, dimensi:", video.videoWidth, "x", video.videoHeight);
+      video.play().then(() => {
+        console.log("Video playing successfully");
+        cameraHint.hidden = true;
+        setMessage("Kamera siap. Ambil fotomu!");
+      }).catch(err => {
+        console.error("Error playing video:", err);
+        setMessage("Gagal memutar video: " + err.message, true);
+      });
+    };
+    
+  } catch (error) {
+    console.error("Camera error:", error);
+    let errorMsg = "Kamera gagal dibuka: " + error.message;
+    
+    // Pesan error yang lebih spesifik
+    if (error.name === "NotAllowedError" || error.name === "PermissionDeniedError") {
+      errorMsg = "Izin kamera ditolak. Klik ikon kamera di address bar untuk mengizinkan akses.";
+    } else if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
+      errorMsg = "Kamera tidak ditemukan. Pastikan perangkat memiliki kamera.";
+    } else if (error.name === "NotReadableError" || error.name === "TrackStartError") {
+      errorMsg = "Kamera sedang digunakan aplikasi lain. Tutup aplikasi tersebut dan coba lagi.";
+    } else if (error.name === "OverconstrainedError") {
+      errorMsg = "Kamera tidak mendukung resolusi yang diminta. Mencoba dengan setting lebih rendah...";
+      // Retry dengan constraints lebih rendah
+      facingMode = "user";
+      setTimeout(() => startCameraFallback(), 1000);
+    } else if (error.name === "TypeError") {
+      errorMsg = "Browser tidak mendukung akses kamera atau halaman tidak diakses via HTTPS/localhost.";
+    }
+    
+    setMessage(errorMsg, true);
+  }
+}
+
+// Fallback dengan constraints lebih rendah
+async function startCameraFallback() {
+  try {
+    console.log("Trying fallback camera settings...");
     if (stream) stream.getTracks().forEach(track => track.stop());
+    
     stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } }
+      video: true // Basic constraint tanpa resolusi spesifik
     });
+    
     video.srcObject = stream;
-    await video.play();
-    cameraHint.hidden = true;
-    setMessage("Kamera siap. Ambil fotomu!");
-  } catch (error) {
-    setMessage("Kamera gagal dibuka: " + error.message, true);
+    video.onloadedmetadata = () => {
+      video.play().then(() => {
+        cameraHint.hidden = true;
+        setMessage("Kamera aktif dengan setting dasar.");
+      });
+    };
+  } catch (err) {
+    console.error("Fallback camera failed:", err);
+    setMessage("Gagal mengakses kamera: " + err.message, true);
   }
 }
 
@@ -64,19 +135,31 @@ captureButton.addEventListener("click", () => {
     setMessage("Aktifkan kamera terlebih dahulu.", true);
     return;
   }
+  
+  console.log("Capturing photo, video size:", video.videoWidth, "x", video.videoHeight);
+  
   canvas.width = video.videoWidth;
   canvas.height = video.videoHeight;
   const ctx = canvas.getContext("2d");
+  
+  // Reset transform before drawing
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  
+  // Mirror untuk kamera depan
   if (facingMode === "user") {
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
   }
+  
   ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  
   canvas.toBlob(blob => {
     if (!blob) {
+      console.error("Failed to create blob from canvas");
       setMessage("Gagal mengambil foto. Coba lagi.", true);
       return;
     }
+    console.log("Photo captured, blob size:", blob.size, "bytes");
     capturedBlob = blob;
     preview.src = URL.createObjectURL(blob);
     previewSection.hidden = false;
@@ -181,7 +264,19 @@ function escapeHtml(value) {
   }[char]));
 }
 
+// Initialize app
+console.log("Initializing app...");
+console.log("Supabase configured:", supabaseConfigured);
+console.log("Navigator.mediaDevices available:", !!navigator.mediaDevices);
+
 if (supabase) loadGallery();
+
+// Cleanup on page unload
 window.addEventListener("beforeunload", () => {
   if (stream) stream.getTracks().forEach(track => track.stop());
 });
+
+// Optional: Auto-start camera on page load (uncomment if needed)
+// window.addEventListener("DOMContentLoaded", () => {
+//   setTimeout(startCamera, 500);
+// });
