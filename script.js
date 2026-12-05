@@ -1,6 +1,6 @@
 // 1) Isi dua nilai ini dari Supabase: Project Settings > API
-const SUPABASE_URL = "PASTE_YOUR_SUPABASE_PROJECT_URL";
-const SUPABASE_ANON_KEY = "PASTE_YOUR_SUPABASE_ANON_KEY";
+const SUPABASE_URL = "https://itiegffmhkxxlcfrnyoq.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_1ax5dR-DVVXGL3gg2t7kXA_IGP5XK2B";
 
 // Nama bucket Storage dan tabel database yang dibuat pada langkah setup.
 const BUCKET_NAME = "photos";
